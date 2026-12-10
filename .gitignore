@@ -1,0 +1,15 @@
+# TLA+ tools — download separately (see README), do not commit the binary
+*.jar
+
+# TLC model-checker scratch output
+states/
+*.toolbox/
+MC.out
+*.st
+*.old
+
+# OS / editor cruft
+.DS_Store
+
+# Superseded single-weakness model, kept locally for reference only
+model/archive/
