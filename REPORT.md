@@ -6,7 +6,7 @@
 
 ## Abstract
 
-x402 is an open protocol that lets autonomous AI agents pay for web resources automatically: an HTTP `402 Payment Required` is answered with a signed, on-chain payment authorization. This project builds small, faithful, machine-checked TLA+ models of x402's authorization logic and uses the TLC model checker to exhaustively demonstrate **three known, published weaknesses** of the protocol — payment **replay**, **resource-unbinding**, and **settlement-finality (revert-grant)** — each as a concrete counterexample trace. For each weakness it then models a corrected server and re-verifies that the fix holds, completing a *verify → break → fix → re-verify* loop. Finally it builds a **unified model** that places the HTTP server flow and the on-chain payment lifecycle in one specification under a single combined correctness invariant; checking the composed fix there proves the three fixes do not conflict, and lets the model reach cross-layer interleavings the separate models cannot. The project is a direct instance of the course theme that a cryptographically valid payment can be perfectly verified yet still insecure — **verified ≠ secure** — and of its complement: that the repaired protocol can be exhaustively re-verified as correct.
+x402 is an open protocol that lets autonomous AI agents pay for web resources automatically: an HTTP `402 Payment Required` is answered with a signed, on-chain payment authorization. This project builds small, faithful, machine-checked TLA+ models of x402's authorization logic and uses the TLC model checker to exhaustively demonstrate **three known, published weaknesses** of the protocol — payment **replay**, **resource-unbinding**, and **settlement-finality (revert-grant)** — each as a concrete counterexample trace. For each weakness it then models a corrected server and re-verifies that the fix holds, completing a *verify → break → fix → re-verify* loop. It also builds a **unified model** that places the HTTP server flow and the on-chain payment lifecycle in one specification under a single combined correctness invariant; checking the composed fix there proves the three fixes do not conflict, and lets the model reach cross-layer interleavings the separate models cannot. Finally, a small dependency-free **reference implementation** reproduces all three counterexamples as live exploits — succeeding against a broken server and blocked by the fixed one — connecting the formal results to running code. The project is a direct instance of the course theme that a cryptographically valid payment can be perfectly verified yet still insecure — **verified ≠ secure** — and of its complement: that the repaired protocol can be exhaustively re-verified as correct.
 
 ## 1. Motivation
 
@@ -34,7 +34,7 @@ These are **ordering, logic, and timing** bugs. A conventional test exercises so
 
 **Formal background.** Model checking exhaustively explores a system's reachable states to decide whether a stated safety invariant can be violated. TLA+ is a specification language for describing a system as a state machine and its properties; TLC is its explicit-state model checker. The broader theme — that a system can be formally *verified* against a specification and still be *insecure* with respect to properties outside it — is the "verified ≠ secure" lesson that frames this project.
 
-**Positioning.** The weaknesses modeled here are already known and reproduced in the literature. The contribution is not a new attack, but a compact, self-contained formal artifact that (i) re-derives three known weaknesses as exhaustively-checked counterexamples from stated correctness invariants, (ii) verifies a fix for each, and (iii) unifies them in one model that proves the fixes compose and exposes a single correspondence invariant linking replay and revert-grant.
+**Positioning.** The weaknesses modeled here are already known and reproduced in the literature. The contribution is not a new attack, but a compact, self-contained formal artifact that (i) re-derives three known weaknesses as exhaustively-checked counterexamples from stated correctness invariants, (ii) verifies a fix for each, (iii) unifies them in one model that proves the fixes compose and exposes a single correspondence invariant linking replay and revert-grant, and (iv) reproduces each counterexample as a live exploit in a runnable reference implementation.
 
 ## 4. Approach: The Models
 
@@ -77,25 +77,42 @@ All claims are machine-checked with TLC 2.19 on a bounded instance (`Requests = 
 | `X402SettlementFixed` | `PaidForDelivery` | **holds** | no error; 5 states, queue empty |
 | `X402Unified` | `Correct` | **violated** | 4-state trace (grant on a pending payment for the wrong resource); 15 states |
 | `X402UnifiedFixed` | `Correct` | **holds** | no error; 20 states, queue empty |
+| `impl/x402_demo.py` | 3 attack scripts | broken: all 3 exploited; fixed: all 3 blocked | runs clean, exit 0 |
 
 **The three weaknesses.** Replay requires two requests interleaved so both pass the check before either grants (an **ordering** failure). Resource-unbinding needs a single request and a missing equality check (a **logic** failure). Revert-grant needs the chain to revert a payment the server already granted on (a **timing / finality** failure). Three genuinely different failure shapes in one protocol.
 
 **The fixes re-verify.** For each fixed model, TLC reports "No error has been found" with the queue empty — the entire reachable state space explored with the invariant holding at every state. These are not vacuous: the fixed servers still grant the correct resource once (a legitimate grant appears in the explored states); they only disable the illegitimate transitions.
 
-**Composition.** The headline result is `X402UnifiedFixed`: with all three guards together and both layers present, TLC explores the whole space (20 states, queue empty) and finds `Correct` holds. This is a proof — over the bounded instance — that the three fixes do not conflict and that the integrated, repaired server is correct in every ordering, cross-layer interleavings included. The broken `X402Unified`, by contrast, violates `Correct`, confirming the integrated protocol is incorrect as specified.
+**Composition.** The headline formal result is `X402UnifiedFixed`: with all three guards together and both layers present, TLC explores the whole space (20 states, queue empty) and finds `Correct` holds. This is a proof — over the bounded instance — that the three fixes do not conflict and that the integrated, repaired server is correct in every ordering, cross-layer interleavings included. The broken `X402Unified`, by contrast, violates `Correct`, confirming the integrated protocol is incorrect as specified.
 
-## 6. Limitations
+**Empirical cross-check.** Beyond the model checker, the three counterexamples are also reproduced as live exploits in a runnable reference implementation (Section 6); it reproduces all three on the broken server and blocks all three on the fixed one.
 
-- **Models, not a running exploit.** The weaknesses are demonstrated abstractly; they are not reproduced against a live x402 server. The cited literature already reproduces them on testbeds; an on-chain reproduction remains the one unfinished extension (Section 7).
-- **Bounded configuration.** All results are for a finite instance (two requests, two resources, one voucher). Model checking exhibits the weaknesses and verifies the fixes *on this instance*; it is not a general proof for all parameter values, though each counterexample's structure generalizes directly. The unified model closes the *layer-separation* gap but not this *finite-model* gap.
+## 6. Empirical Reproduction
+
+To connect the formal results to running code, the project includes a small, dependency-free reference implementation (`impl/x402_demo.py`, pure Python, no packages, no network). It is deliberately **not** a real x402 server and talks to no real blockchain: the on-chain payment lifecycle is an in-memory `MockChain` with the same four states as the model (`none → pending → confirmed | reverted`, where — crucially — only a *pending* payment may revert), and vouchers are abstract unforgeable tokens. In other words, the implementation makes exactly the abstractions the TLA+ specifications make, which is why the two agree. It stands in for a real EVM testnet such as Base Sepolia so that anyone can reproduce the results instantly with only a Python interpreter.
+
+The implementation defines a `BrokenServer` whose `grant` omits the three guards and a `FixedServer` whose `grant` carries all three — mirroring `X402.tla` and `X402UnifiedFixed.tla` respectively. Three attack scripts replay the exact traces from the TLC counterexamples:
+
+| Attack | Reproduces counterexample | Guard restored in the fix |
+|---|---|---|
+| Replay | `X402` + `X402_Replay.cfg` | atomic re-check of `used` |
+| Resource-unbinding | `X402` + `X402_Binding.cfg` | `requested = VoucherFor` |
+| Revert-grant | `X402Settlement.cfg` | require `payment = "confirmed"` |
+
+Each attack is run against both servers. On the broken server all three succeed — a double grant (`grants = 2`), a wrong-resource grant (`resA` voucher delivers `resB`), and a grant on a payment that then reverts; on the fixed server all three are refused, and a final sanity check confirms the fixed server still serves a legitimate confirmed request exactly once, so the fix is not vacuous. The script is **self-checking**: it asserts each expected outcome and exits non-zero if any attack fails to reproduce, so a clean run (exit 0) is itself the evidence. This closes the verify → break → fix → re-verify loop in running code, not only in the model, and the empirical outcomes match the formal ones exactly.
+
+## 7. Limitations
+
+- **Mock chain, not a live EVM.** The empirical reproduction (§6) executes the attacks as real code, but against an in-memory mock of the payment lifecycle rather than a real EVM or the Base Sepolia testnet. The cited literature reproduces these weaknesses on real testbeds; a live-chain reproduction remains future work (§8).
+- **Bounded configuration.** All formal results are for a finite instance (two requests, two resources, one voucher). Model checking exhibits the weaknesses and verifies the fixes *on this instance*; it is not a general proof for all parameter values, though each counterexample's structure generalizes directly. The unified model closes the *layer-separation* gap but not this *finite-model* gap.
 - **Cryptography is abstracted.** Vouchers and resources are abstract tokens; signatures are assumed unforgeable rather than modeled (EIP-3009 / Permit2 are not represented).
 - **Faithfulness is per-abstraction.** Each single model is faithful to its slice; the unified model is faithful to the integrated flow at the chosen level of abstraction. Neither claims to be a bit-exact replica of a deployed server.
 
-## 7. Conclusion and Future Work
+## 8. Conclusion and Future Work
 
-This project contributes a set of compact, faithful, exhaustively-checked TLA+ models of three known x402 authorization weaknesses — replay, resource-unbinding, and revert-grant — each demonstrated as a minimal counterexample and each repaired and re-verified, plus a unified model that proves the three fixes compose and exposes the single payment–service correspondence invariant linking replay and revert-grant. Together they make concrete both halves of the course theme: cryptographically valid payments can be perfectly verified yet insecure (the broken models), and a repaired protocol can be exhaustively re-verified as correct (the fixed models).
+This project contributes a set of compact, faithful, exhaustively-checked TLA+ models of three known x402 authorization weaknesses — replay, resource-unbinding, and revert-grant — each demonstrated as a minimal counterexample and each repaired and re-verified, plus a unified model that proves the three fixes compose and exposes the single payment–service correspondence invariant linking replay and revert-grant, and a runnable reference implementation (§6) that reproduces all three counterexamples as live exploits. Together they make concrete both halves of the course theme: cryptographically valid payments can be perfectly verified yet insecure (the broken models and exploits), and a repaired protocol can be exhaustively re-verified as correct (the fixed models).
 
-One extension remains for future work: an **empirical reproduction** — standing up a local x402 stack (local chain, mock USDC, server, facilitator) and reproducing a counterexample as a live exploit, connecting the formal claims to running code. Further afield, parametric or unbounded verification (removing the finite-instance limitation) and modeling the signature scheme itself would each narrow the remaining faithfulness gap.
+The main remaining extension is a reproduction against a **real chain**: standing up a local EVM (or Base Sepolia) with a mock USDC contract, an x402 server, and a facilitator, so the counterexamples are exercised on genuine settlement with real finality rather than an in-memory mock. Further afield, parametric or unbounded verification (removing the finite-instance limitation) and modeling the signature scheme itself would each narrow the remaining faithfulness gap.
 
 ## References
 

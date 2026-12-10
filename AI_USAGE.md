@@ -20,14 +20,18 @@ required a line-by-line walkthrough of every file and can explain each construct
 and the `.cfg` directives). I applied the fixes (`X402Fixed`, `X402SettlementFixed`,
 `X402UnifiedFixed`) myself in the IDE and ran TLC to produce every counterexample and every
 clean re-verification.
+- **The empirical demo.** Claude built the reference implementation (`impl/x402_demo.py`) that
+reproduces the three counterexamples as live exploits against a broken server and shows a fixed
+server blocking them. I had Claude walk me through it, ran it myself, checked its output against
+the TLC traces, and can explain how each attack maps to a model.
 - **Writing.** Claude produced a first draft of the report. I reviewed and revised it, and I can  
 explain every claim and result it contains.
 
 ## Decisions I made (not the AI)
 
 - **Scope.** Committing to replay + resource-unbinding as the core, then deciding to stretch into  
-a verified fix for each weakness, a settlement-finality (revert-grant) model, and a unified  
-model.
+a verified fix for each weakness, a settlement-finality (revert-grant) model, a unified  
+model, and finally a runnable empirical reproduction once the models were done.
 - **The unified model.** I pushed for folding all three weaknesses and the blockchain layer into  
 one specification under a single combined `Correct` invariant, because I was not satisfied that  
 three separate models faithfully represented one protocol (see below). That came from my own  

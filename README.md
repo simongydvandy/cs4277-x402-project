@@ -4,7 +4,8 @@ Machine-checked TLA+ models of three known authorization weaknesses in the
 [x402](https://arxiv.org/abs/2605.11781) agentic-payment protocol — **payment replay**,
 **resource-unbinding**, and **settlement-finality (revert-grant)** — each demonstrated as a
 TLC counterexample, each repaired and re-verified, plus a **unified** model that proves the
-fixes compose.
+fixes compose and a runnable **reference implementation** that reproduces the three
+counterexamples as live exploits.
 
 CS-4277 Cyber Security, Fall 2026. See [`REPORT.md`](REPORT.md) for the full write-up and
 [`AI_USAGE.md`](AI_USAGE.md) for the AI-tool appendix.
@@ -28,6 +29,9 @@ CS-4277 Cyber Security, Fall 2026. See [`REPORT.md`](REPORT.md) for the full wri
 │   ├── X402Unified.cfg          checks Correct -> violated
 │   ├── X402UnifiedFixed.tla   integrated, fully fixed (checks Correct -> holds)
 │   └── X402UnifiedFixed.cfg
+├── impl/                      empirical reproduction: the counterexamples as live exploits
+│   ├── x402_demo.py             broken vs fixed server + 3 attack scripts (python3, no deps)
+│   └── README.md                how to run it and how it maps to the models
 └── toy-tla/                   learning scaffold: a bank-account race used to learn TLA+/TLC
     ├── BankRace.tla
     └── BankRace.cfg
@@ -35,15 +39,18 @@ CS-4277 Cyber Security, Fall 2026. See [`REPORT.md`](REPORT.md) for the full wri
 
 ## Requirements
 
-- **Java 11 or newer** (`java -version` to check).
+- **Java 11 or newer** (`java -version` to check) — for the TLA+ models.
 - **`tla2tools.jar`** — the TLA+ tools, including the TLC model checker. It is **not**
   committed (a ~2 MB binary). Download the latest release into `model/`:
 
   ```
   curl -L -o tla2tools.jar https://github.com/tlaplus/tlaplus/releases/latest/download/tla2tools.jar
   ```
+- **Python 3** — for the empirical demo in `impl/` (standard library only, no packages).
 
 ## How to reproduce the results
+
+### The formal models (TLC)
 
 From the `model/` directory, with `tla2tools.jar` present. In TLC's output,
 `Error: Invariant ... is violated` is the intended result for a **broken** model (TLC found
@@ -72,6 +79,19 @@ java -cp tla2tools.jar tlc2.TLC -config X402Unified.cfg       X402Unified.tla   
 java -cp tla2tools.jar tlc2.TLC -config X402UnifiedFixed.cfg  X402UnifiedFixed.tla  # No error (fixes compose)
 ```
 
+### The empirical demo (Python)
+
+From the repository root (no packages, no network):
+
+```
+python3 impl/x402_demo.py
+```
+
+It runs each of the three attacks against a broken server and a fixed server, prints a report
+(broken = `EXPLOITED`, fixed = `blocked`), and is self-checking: it asserts every expected
+outcome and exits non-zero if any attack fails to reproduce, so a clean run (exit 0) is the
+proof. See [`impl/README.md`](impl/README.md) for how each attack maps to a model.
+
 ## The models in one paragraph
 
 An x402 server sells resources for a signed, single-use payment voucher issued for one
@@ -83,4 +103,5 @@ merely-seen payment instead of waiting for finality (so a later revert leaves it
 **revert-grant**). Each weakness is shown as a TLC counterexample and closed by restoring the
 missing guard on `Grant`; the `X402Unified*` models put the HTTP and chain layers together and
 show that the broken protocol violates the combined invariant `Correct`, while the fully-fixed
-one satisfies it in every ordering.
+one satisfies it in every ordering. The `impl/` demo then reproduces each counterexample as a
+live exploit in ordinary Python, with the same results.
