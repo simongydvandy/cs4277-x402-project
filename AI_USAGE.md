@@ -2,7 +2,8 @@
 
 ## Tools used
 
-I used **Claude** as an interactive tutor and pair-modeler throughout the project.
+- **Claude** — interactive tutor and pair-modeler throughout the project: explaining  
+the method, drafting the TLA+ specifications and configurations, and drafting the report.
 
 ## How it was used
 
@@ -13,32 +14,44 @@ bank-account model (`toy-tla/BankRace.tla`) first to see the whole loop on somet
 and I ran TLC on it myself before touching the real model.
 - **Understanding x402.** I used Claude to distill how x402 works and which weaknesses are
 documented, cross-referenced against the two papers cited in the report.
-- **Building the model.** Claude drafted the TLA+ specification and the configurations. I
+- **Building the models.** Claude drafted the TLA+ specifications and the configurations. I
 required a line-by-line walkthrough of every file and can explain each construct
-(`/\`, primed variables, `EXCEPT`, `\E`, `UNCHANGED`, the invariants, and the `.cfg`
-directives). I ran TLC myself to produce both counterexamples.
-- **Writing.** Claude produced a first draft of this report. I reviewed and revised it.
+(`/\`, primed variables, `EXCEPT`, `\E`, `=>` and vacuous truth, `UNCHANGED`, the invariants,
+and the `.cfg` directives). I applied the fixes (`X402Fixed`, `X402SettlementFixed`,
+`X402UnifiedFixed`) myself in the IDE and ran TLC to produce every counterexample and every
+clean re-verification.
+- **Writing.** Claude produced a first draft of the report. I reviewed and revised it, and I can  
+explain every claim and result it contains.
 
 ## Decisions I made (not the AI)
 
-- Scoping: committing to replay + resource-unbinding as the core, and treating the on-chain  
-exploit, a fix, and settlement-finality as stretch goals.
-- Choosing to model both weaknesses in a single unified specification rather than two separate  
-ones, after weighing the trade-off.
+- **Scope.** Committing to replay + resource-unbinding as the core, then deciding to stretch into  
+a verified fix for each weakness, a settlement-finality (revert-grant) model, and a unified  
+model.
+- **The unified model.** I pushed for folding all three weaknesses and the blockchain layer into  
+one specification under a single combined `Correct` invariant, because I was not satisfied that  
+three separate models faithfully represented one protocol (see below). That came from my own  
+concern, not an AI suggestion.
 
-## Where the AI stumbled / what had to be worked out
+## Where the AI stumbled / what I had to work out
 
 - **A spurious deadlock.** The first TLC run reported `Error: Deadlock reached` instead of the
-invariant violation we wanted. A terminal state (every request `done`) legitimately has no
-next step, which TLC flags as a deadlock by default. This had to be diagnosed and fixed by
-adding `CHECK_DEADLOCK FALSE` to the configuration.
+invariant violation I wanted. A terminal state (every request `done`) legitimately has no next
+step, which TLC flags as a deadlock by default. This had to be diagnosed and fixed by adding
+`CHECK_DEADLOCK FALSE` to the configuration.
 - **Pacing.** Early on the explanations were too dense and moved too fast; I had to stop and ask
 for a slower, ground-up explanation before the concepts stuck.
-- **A modeling-abstraction question I had to push on.** I questioned whether a model with no
-blockchain in it is really "x402." Working through that clarified the key scoping point now in
-the report (§2): replay and resource-unbinding live in the server's authorization logic and are
-faithfully modeled without simulating settlement, whereas settlement-finality is the one
-weakness that would require an explicit chain actor.
-- **Redundant artifacts.** An initial suggestion to add a third configuration checking the
-combined `Correct` invariant turned out to be redundant given the two per-clause checks; I
-caught that it would add no new information.
+- **The abstraction question I pushed on.** I questioned whether a model with no blockchain in it
+is really "x402," and whether splitting the HTTP and chain layers into separate models made the
+whole thing less trustworthy. Pushing on this is what led to building the unified model (§4),
+which keeps both layers in one spec and verifies that the three fixes compose.
+- **Replay vs. revert-grant — my instinct was right.** I asked early on whether replay and
+revert-grant were "the same vulnerability." I was first given only half the answer (different
+mechanisms, different fixes). When I pressed, we settled on the accurate picture: they are
+distinct mechanisms but violate the *same* correctness property — payment–service correspondence
+— which is now the framing in the report (§4). The AI had under-answered this at first; my
+original question was the correct intuition.
+- **A redundant artifact I caught.** An early suggestion to add a third configuration checking the
+combined `Correct` invariant on the *single* model turned out to be redundant given the two
+per-clause checks, and I caught that it added no new information. (The combined `Correct`
+invariant *is* meaningful in the unified model, where it is the natural top-level property.)
